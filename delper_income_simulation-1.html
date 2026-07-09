@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Delper Income Ledger — Perpetual Simulation</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#0A0F1C;
+    --panel:#111A2C;
+    --panel-2:#0D1524;
+    --line:#25324A;
+    --gold:#C9A15D;
+    --gold-dim:#8A7142;
+    --cream:#EDE7DC;
+    --muted:#8B93A7;
+    --green:#5FB88F;
+    --amber:#D98E3F;
+    --shadow: 0 20px 60px -20px rgba(0,0,0,0.6);
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:
+      radial-gradient(1200px 600px at 15% -10%, rgba(201,161,93,0.07), transparent 60%),
+      radial-gradient(900px 500px at 100% 0%, rgba(95,184,143,0.05), transparent 55%),
+      var(--ink);
+    color:var(--cream);
+    font-family:'Inter', sans-serif;
+    min-height:100vh;
+    padding: clamp(14px, 3vw, 34px);
+  }
+  .wrap{ max-width:1080px; margin:0 auto; }
+
+  header{
+    display:flex; justify-content:space-between; align-items:flex-end; gap:16px;
+    flex-wrap:wrap;
+    border-bottom:1px solid var(--line);
+    padding-bottom:18px; margin-bottom:22px;
+  }
+  .brand-eyebrow{
+    font-family:'IBM Plex Mono', monospace;
+    font-size:11px; letter-spacing:.18em; text-transform:uppercase;
+    color:var(--gold); margin:0 0 8px 0;
+  }
+  h1{
+    font-family:'Fraunces', serif; font-weight:600; font-optical-sizing:auto;
+    font-size:clamp(26px, 4vw, 38px); margin:0; line-height:1.05; letter-spacing:-.01em;
+  }
+  .sub{ font-size:13px; color:var(--muted); margin-top:8px; max-width:560px; line-height:1.5;}
+  .status{ display:flex; align-items:center; gap:8px; font-family:'IBM Plex Mono', monospace; font-size:12px; color:var(--muted);}
+  .dot{ width:8px; height:8px; border-radius:50%; background:var(--green); box-shadow:0 0 0 3px rgba(95,184,143,0.15); }
+  .dot.paused{ background:var(--muted); box-shadow:none; }
+  @media (prefers-reduced-motion: no-preference){ .dot.live{ animation: pulse 1.6s ease-in-out infinite; } }
+  @keyframes pulse{ 0%,100%{opacity:1;} 50%{opacity:.35;} }
+
+  .controls{ display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:22px; }
+  button{
+    font-family:'IBM Plex Mono', monospace; font-size:12px; letter-spacing:.04em;
+    background:var(--panel); color:var(--cream); border:1px solid var(--line);
+    padding:9px 14px; border-radius:3px; cursor:pointer; transition:border-color .15s, color .15s;
+  }
+  button:hover{ border-color:var(--gold); color:var(--gold); }
+  button:focus-visible{ outline:2px solid var(--gold); outline-offset:2px; }
+  .spacer{ flex:1 1 auto; }
+  .speed-group{ display:flex; gap:2px; background:var(--panel-2); padding:3px; border-radius:4px; border:1px solid var(--line); }
+  .speed-group button{ border:none; background:transparent; padding:6px 11px; }
+  .speed-group button.active{ background:var(--gold); color:#241A08; border-radius:2px; }
+
+  /* Hero: cumulative income counter */
+  .hero{
+    background:var(--panel); border:1px solid var(--line); border-radius:6px;
+    padding:28px 24px; margin-bottom:20px; box-shadow:var(--shadow); text-align:center;
+  }
+  .hero .label{ font-family:'IBM Plex Mono', monospace; font-size:11px; letter-spacing:.14em; text-transform:uppercase; color:var(--muted); margin-bottom:10px;}
+  .hero .counter{
+    font-family:'IBM Plex Mono', monospace; font-weight:600; color:var(--gold);
+    font-size:clamp(30px, 7vw, 58px); font-variant-numeric: tabular-nums; letter-spacing:-.01em;
+    white-space:nowrap; overflow-x:auto;
+  }
+  .hero .counter span.cents{ color:var(--gold-dim); font-size:0.55em; }
+  .hero .foot{ font-size:12px; color:var(--muted); margin-top:10px; font-family:'IBM Plex Mono', monospace;}
+
+  .kpis{
+    display:grid; grid-template-columns: repeat(5, 1fr); gap:1px;
+    background:var(--line); border:1px solid var(--line); border-radius:6px; overflow:hidden;
+    margin-bottom:20px; box-shadow:var(--shadow);
+  }
+  @media (max-width:700px){ .kpis{ grid-template-columns: repeat(2,1fr); } }
+  .kpi{ background:var(--panel); padding:16px 16px; min-width:0; }
+  .kpi .label{ font-family:'IBM Plex Mono', monospace; font-size:10px; letter-spacing:.1em; text-transform:uppercase; color:var(--muted); margin-bottom:8px;}
+  .kpi .value{
+    font-family:'IBM Plex Mono', monospace; font-size:clamp(16px,2vw,22px); font-weight:600;
+    color:var(--cream); font-variant-numeric: tabular-nums;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis; display:block;
+  }
+  .kpi .value.gold{ color:var(--gold); }
+  .kpi .value.green{ color:var(--green); }
+  .kpi .foot{ font-size:11px; color:var(--muted); margin-top:6px; font-family:'IBM Plex Mono', monospace;}
+
+  .chart-panel{
+    background:var(--panel); border:1px solid var(--line); border-radius:6px;
+    padding:20px 18px 12px; margin-bottom:20px; box-shadow:var(--shadow);
+  }
+  .chart-head{ display:flex; justify-content:space-between; align-items:baseline; margin-bottom:10px; flex-wrap:wrap; gap:6px;}
+  .chart-title{ font-family:'Fraunces', serif; font-size:16px; font-weight:500; color:var(--cream);}
+  .chart-legend{ display:flex; gap:16px; font-family:'IBM Plex Mono', monospace; font-size:11px; color:var(--muted); }
+  .legend-item{ display:flex; align-items:center; gap:6px;}
+  .swatch{ width:14px; height:2px; display:inline-block;}
+  .swatch.block{ height:8px; border-radius:1px; }
+  canvas{ width:100%; height:240px; display:block; }
+
+  .grid2{ display:grid; grid-template-columns: 1fr 1.2fr; gap:20px; align-items:stretch; }
+  @media (max-width:760px){ .grid2{ grid-template-columns:1fr; } }
+
+  .panel{ background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:20px 18px; box-shadow:var(--shadow); }
+  .panel h2{ font-family:'Fraunces', serif; font-size:16px; font-weight:500; margin:0 0 14px 0; color:var(--cream); }
+
+  table.split{ width:100%; border-collapse:collapse; font-size:12.5px; }
+  table.split th{
+    font-family:'IBM Plex Mono', monospace; font-size:10px; letter-spacing:.08em; text-transform:uppercase;
+    color:var(--muted); text-align:right; padding:8px 6px; border-bottom:1px solid var(--line); font-weight:500;
+  }
+  table.split th:first-child, table.split td:first-child{ text-align:left; }
+  table.split td{
+    font-family:'IBM Plex Mono', monospace; text-align:right; padding:9px 6px; border-bottom:1px solid var(--line);
+    color:var(--cream); font-variant-numeric: tabular-nums;
+  }
+  table.split td.name{ font-family:'Inter', sans-serif; color:var(--cream); }
+  table.split tr.total td{ border-top:1px solid var(--gold-dim); border-bottom:none; font-weight:600; color:var(--gold); padding-top:12px; }
+  table.split tr.notdelper td{ color:var(--muted); font-style:italic; }
+  .split-note{ font-size:11px; color:var(--muted); margin-top:12px; line-height:1.6; }
+
+  .ledger{
+    height:300px; overflow-y:auto; font-family:'IBM Plex Mono', monospace; font-size:12px;
+    display:flex; flex-direction:column-reverse; gap:0;
+    scrollbar-width: thin; scrollbar-color: var(--line) transparent;
+  }
+  .ledger::-webkit-scrollbar{ width:6px; }
+  .ledger::-webkit-scrollbar-thumb{ background:var(--line); border-radius:3px; }
+  .entry{ padding:9px 4px; border-bottom:1px solid var(--line); display:flex; gap:10px; align-items:baseline; color:var(--muted); }
+  .entry .m{ color:var(--gold-dim); flex-shrink:0; width:64px; }
+  .entry .t{ flex:1; color:var(--cream); }
+  .entry.milestone .t{ color:var(--green); font-weight:600; }
+  .entry.milestone .m{ color:var(--green); }
+  @media (prefers-reduced-motion: no-preference){ .entry.new{ animation: slideIn .35s ease; } }
+  @keyframes slideIn{ from{ opacity:0; transform:translateY(-4px);} to{opacity:1; transform:translateY(0);} }
+
+  footer{ margin-top:26px; padding-top:16px; border-top:1px solid var(--line); font-size:11px; color:var(--muted); line-height:1.7; }
+  footer b{ color:var(--gold-dim); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div>
+      <p class="brand-eyebrow">Delper Ecosystem — Platform Revenue</p>
+      <h1>Delper Income Ledger</h1>
+      <p class="sub">A running model of Delper's own revenue — advertising/product fees plus the 18% supply-chain commission — ticking forward one platform-month at a time. No token, price, or supply mechanics involved.</p>
+    </div>
+    <div class="status">
+      <span class="dot live" id="statusDot"></span>
+      <span id="statusText">RUNNING</span>
+    </div>
+  </header>
+
+  <div class="controls">
+    <button id="playBtn">⏸ Pause</button>
+    <button id="resetBtn">↺ Reset</button>
+    <div class="spacer"></div>
+    <div class="speed-group" id="speedGroup">
+      <button data-speed="0.5">0.5×</button>
+      <button data-speed="1" class="active">1×</button>
+      <button data-speed="2">2×</button>
+      <button data-speed="4">4×</button>
+    </div>
+  </div>
+
+  <div class="hero">
+    <div class="label">Cumulative Delper income since launch</div>
+    <div class="counter" id="heroCounter">$0<span class="cents">.00</span></div>
+    <div class="foot" id="heroFoot">Month 000000 · 6,000,000,000 users on the platform</div>
+  </div>
+
+  <div class="kpis">
+    <div class="kpi">
+      <div class="label">Platform Month</div>
+      <div class="value" id="kpiMonth">000000</div>
+      <div class="foot" id="kpiMonthFoot">since launch</div>
+    </div>
+    <div class="kpi">
+      <div class="label">Ad / Product Revenue</div>
+      <div class="value gold" id="kpiAd">$0</div>
+      <div class="foot">this month · Section 8.1</div>
+    </div>
+    <div class="kpi">
+      <div class="label">Supply Chain Commission</div>
+      <div class="value gold" id="kpiCommission">$0</div>
+      <div class="foot">18% of channel turnover · Section 8.2</div>
+    </div>
+    <div class="kpi">
+      <div class="label">Commodity/Derivative 18%</div>
+      <div class="value gold" id="kpiCommodity">$0</div>
+      <div class="foot">assumed rate — not defined in Sec. 11</div>
+    </div>
+    <div class="kpi">
+      <div class="label">Total Income</div>
+      <div class="value green" id="kpiTotal">$0</div>
+      <div class="foot" id="kpiTotalFoot">this month</div>
+    </div>
+  </div>
+
+  <div class="chart-panel">
+    <div class="chart-head">
+      <div class="chart-title">Monthly income by source</div>
+      <div class="chart-legend">
+        <span class="legend-item"><span class="swatch block" style="background:var(--gold)"></span>Ad / product revenue</span>
+        <span class="legend-item"><span class="swatch block" style="background:var(--green)"></span>Supply chain commission</span>
+        <span class="legend-item"><span class="swatch block" style="background:var(--amber)"></span>Commodity/derivative 18%*</span>
+      </div>
+    </div>
+    <canvas id="chart"></canvas>
+  </div>
+
+  <div class="grid2">
+    <div class="panel">
+      <h2>Where the money goes</h2>
+      <table class="split">
+        <thead><tr><th>Flow</th><th>Share</th></tr></thead>
+        <tbody>
+          <tr><td class="name">Ad / product revenue</td><td>100% to Delper</td></tr>
+          <tr class="total"><td class="name">Supply chain sales commission</td><td>18% to Delper</td></tr>
+          <tr class="notdelper"><td class="name">Remaining channel margin</td><td>82% to the 6-layer supply chain</td></tr>
+          <tr class="total"><td class="name">Commodity/derivative trade*</td><td>18% to Delper (assumed)</td></tr>
+        </tbody>
+      </table>
+      <div class="split-note">
+        Neither the ad revenue nor the supply-chain commission touches the DPR liquidity pool or token price — both are ordinary platform revenue, entirely separate from the token economy. The 82% channel margin is context only; it is not Delper income.
+        <br><br>
+        <b>*The commodity/derivative 18% is not defined anywhere in the whitepaper.</b> The token model only routes a 0.5%+0.5% tax on that flow to the liquidity pool (Section 7) — no commission to Delper was ever specified. This simulation applies the same 18% rate used for the physical supply chain purely as an illustrative assumption, at the person's request. Doing so raises Delper's implied total revenue to roughly <b>$24.7 trillion/year</b> — larger than the GDP of every country except the US and China. Treat this stream as a hypothetical, not a documented part of the platform's revenue model.
+      </div>
+    </div>
+    <div class="panel">
+      <h2>Income ledger</h2>
+      <div class="ledger" id="ledger"></div>
+    </div>
+  </div>
+
+  <footer>
+    Illustrative simulation only — figures are synthetic and generated live in-browser, based on the revenue model in the DPR Tokenomics Whitepaper (Section 8): USD 83.33/user/month in ad/product revenue, and an 18% commission on supply-chain turnover of the same base. <b>The 18% commodity/derivative commission is an added assumption, not part of the documented revenue model</b> — see the note above the ledger. User count grows slowly and randomly each month to keep the simulation moving; nothing here reflects real transaction or user data.
+  </footer>
+
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  // ---------- Constants (from whitepaper Section 8) ----------
+  const MRP = 83.33;
+  const BASE_USERS = 6_000_000_000;
+  const COMMISSION_RATE = 0.18;
+  const COMMODITY_ANNUAL_USD = 140e12 * 0.70; // 70% of $140T gross nominal commodity/derivative market
+  const COMMODITY_MONTHLY_USD = COMMODITY_ANNUAL_USD / 12;
+  const COMMODITY_COMMISSION_RATE = 0.18; // assumed — not separately defined in the whitepaper
+
+  // ---------- State ----------
+  let state = null;
+  let running = true;
+  let speed = 1;
+  let timerId = null;
+  const BASE_INTERVAL = 1100;
+
+  function freshState(){
+    return {
+      month: 0,
+      users: BASE_USERS,
+      cumulative: 0,
+      history: [],
+      milestoneLogged: {}
+    };
+  }
+
+  // ---------- Formatters ----------
+  const fmtUSD = (n) => {
+    if (Math.abs(n) >= 1e12) return "$" + (n/1e12).toFixed(2) + "T";
+    if (Math.abs(n) >= 1e9)  return "$" + (n/1e9).toFixed(2) + "B";
+    if (Math.abs(n) >= 1e6)  return "$" + (n/1e6).toFixed(2) + "M";
+    return "$" + n.toLocaleString(undefined, {maximumFractionDigits:0});
+  };
+  const fmtMonth = (m) => String(m).padStart(6,"0");
+  const fmtUsers = (n) => n.toLocaleString(undefined,{maximumFractionDigits:0});
+
+  function fmtCounter(n){
+    // whole + cents, abbreviated once it gets large, full digits while small
+    if (n < 1e9){
+      const whole = Math.floor(n);
+      const cents = Math.round((n - whole) * 100);
+      return { whole: "$" + whole.toLocaleString(), cents: "." + String(cents).padStart(2,"0") };
+    }
+    return { whole: fmtUSD(n), cents: "" };
+  }
+
+  // ---------- DOM refs ----------
+  const el = {
+    heroCounter: document.getElementById("heroCounter"),
+    heroFoot: document.getElementById("heroFoot"),
+    month: document.getElementById("kpiMonth"),
+    monthFoot: document.getElementById("kpiMonthFoot"),
+    ad: document.getElementById("kpiAd"),
+    commission: document.getElementById("kpiCommission"),
+    commodity: document.getElementById("kpiCommodity"),
+    total: document.getElementById("kpiTotal"),
+    totalFoot: document.getElementById("kpiTotalFoot"),
+    ledger: document.getElementById("ledger"),
+    playBtn: document.getElementById("playBtn"),
+    resetBtn: document.getElementById("resetBtn"),
+    statusDot: document.getElementById("statusDot"),
+    statusText: document.getElementById("statusText"),
+    speedGroup: document.getElementById("speedGroup"),
+  };
+
+  // ---------- Canvas chart (stacked area) ----------
+  const canvas = document.getElementById("chart");
+  const ctx = canvas.getContext("2d");
+  function sizeCanvas(){
+    const dpr = window.devicePixelRatio || 1;
+    const rect = canvas.getBoundingClientRect();
+    canvas.width = Math.max(1, rect.width * dpr);
+    canvas.height = Math.max(1, 240 * dpr);
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+  }
+  window.addEventListener("resize", () => { sizeCanvas(); draw(); });
+
+  function draw(){
+    const rect = canvas.getBoundingClientRect();
+    const W = rect.width, H = 240;
+    ctx.clearRect(0,0,W,H);
+
+    const WINDOW = 60;
+    const hist = state.history.slice(-WINDOW);
+    if (hist.length < 2) return;
+
+    const totals = hist.map(p => p.ad + p.commission + p.commodity);
+    const maxV = Math.max(...totals) * 1.1 || 1;
+
+    const padL = 4, padR = 4, padT = 10, padB = 22;
+    const plotW = W - padL - padR;
+    const plotH = H - padT - padB;
+
+    const xFor = (i) => padL + (i/(hist.length-1)) * plotW;
+    const yFor = (v) => padT + (1 - v/maxV) * plotH;
+
+    function band(getLow, getHigh, fill, stroke){
+      ctx.beginPath();
+      ctx.moveTo(xFor(0), yFor(getLow(hist[0])));
+      hist.forEach((p,i) => ctx.lineTo(xFor(i), yFor(getHigh(p))));
+      for (let i=hist.length-1;i>=0;i--) ctx.lineTo(xFor(i), yFor(getLow(hist[i])));
+      ctx.closePath();
+      ctx.fillStyle = fill;
+      ctx.fill();
+      ctx.beginPath();
+      hist.forEach((p,i) => { const x=xFor(i), y=yFor(getHigh(p)); if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y); });
+      ctx.strokeStyle = stroke; ctx.lineWidth = 1.5; ctx.stroke();
+    }
+
+    // ad revenue (bottom)
+    band(() => 0, p => p.ad, "rgba(201,161,93,0.35)", "#C9A15D");
+    // commission (stacked on ad)
+    band(p => p.ad, p => p.ad + p.commission, "rgba(95,184,143,0.30)", "#5FB88F");
+    // commodity commission (stacked on top — dominant band)
+    band(p => p.ad + p.commission, p => p.ad + p.commission + p.commodity, "rgba(217,142,63,0.28)", "#D98E3F");
+
+    const last = hist[hist.length-1];
+    ctx.beginPath();
+    ctx.fillStyle = "#EDE7DC";
+    ctx.arc(xFor(hist.length-1), yFor(last.ad+last.commission+last.commodity), 3, 0, Math.PI*2);
+    ctx.fill();
+
+    ctx.fillStyle = "#8B93A7";
+    ctx.font = "10px 'IBM Plex Mono', monospace";
+    ctx.textBaseline = "top";
+    ctx.textAlign = "left";
+    ctx.fillText("M" + hist[0].month, padL, H - padB + 6);
+    ctx.textAlign = "right";
+    ctx.fillText("M" + last.month, W - padR, H - padB + 6);
+  }
+
+  // ---------- Ledger ----------
+  function log(month, text, cls){
+    const entry = document.createElement("div");
+    entry.className = "entry new" + (cls ? " " + cls : "");
+    entry.innerHTML = `<span class="m">M${fmtMonth(month)}</span><span class="t">${text}</span>`;
+    el.ledger.appendChild(entry);
+    while (el.ledger.children.length > 160){
+      el.ledger.removeChild(el.ledger.firstChild);
+    }
+    el.ledger.scrollTop = el.ledger.scrollHeight;
+  }
+
+  // ---------- Simulation tick ----------
+  function tick(){
+    const s = state;
+    s.month += 1;
+
+    // slow, mildly random platform growth
+    s.users *= (1 + (Math.random()*0.006 - 0.001));
+
+    const noiseAd = 0.94 + Math.random()*0.12;
+    const noiseComm = 0.94 + Math.random()*0.12;
+    const noiseCommodity = 0.90 + Math.random()*0.20;
+
+    const adRevenue = MRP * s.users * noiseAd;
+    const channelTurnover = MRP * s.users * noiseComm;
+    const commission = channelTurnover * COMMISSION_RATE;
+    const commodityCommission = COMMODITY_MONTHLY_USD * COMMODITY_COMMISSION_RATE * noiseCommodity;
+    const total = adRevenue + commission + commodityCommission;
+
+    s.cumulative += total;
+    s.history.push({ month: s.month, ad: adRevenue, commission: commission, commodity: commodityCommission });
+    if (s.history.length > 3000) s.history.shift();
+
+    log(s.month, `Ad ${fmtUSD(adRevenue)} + Commission ${fmtUSD(commission)} + Commodity 18% ${fmtUSD(commodityCommission)} = ${fmtUSD(total)} · ${fmtUsers(Math.round(s.users))} users`);
+
+    // cumulative milestones
+    [1e12, 1e13, 1e14, 1e15, 1e16].forEach(m => {
+      if (s.cumulative >= m && !s.milestoneLogged[m]){
+        s.milestoneLogged[m] = true;
+        log(s.month, `◆ Milestone — cumulative Delper income passed ${fmtUSD(m)}`, "milestone");
+      }
+    });
+
+    render();
+  }
+
+  // ---------- Render ----------
+  function render(){
+    const s = state;
+    el.month.textContent = fmtMonth(s.month);
+    el.monthFoot.textContent = s.month === 0 ? "since launch" : (s.month/12).toFixed(1) + " yrs since launch";
+
+    const c = fmtCounter(s.cumulative);
+    el.heroCounter.innerHTML = c.whole + (c.cents ? `<span class="cents">${c.cents}</span>` : "");
+    el.heroFoot.textContent = `Month ${fmtMonth(s.month)} · ${fmtUsers(Math.round(s.users))} users on the platform`;
+
+    const last = s.history[s.history.length-1];
+    if (last){
+      el.ad.textContent = fmtUSD(last.ad);
+      el.ad.title = "$" + last.ad.toLocaleString(undefined,{maximumFractionDigits:0});
+      el.commission.textContent = fmtUSD(last.commission);
+      el.commission.title = "$" + last.commission.toLocaleString(undefined,{maximumFractionDigits:0});
+      el.commodity.textContent = fmtUSD(last.commodity);
+      el.commodity.title = "$" + last.commodity.toLocaleString(undefined,{maximumFractionDigits:0});
+      const total = last.ad + last.commission + last.commodity;
+      el.total.textContent = fmtUSD(total);
+      el.total.title = "$" + total.toLocaleString(undefined,{maximumFractionDigits:0});
+      el.totalFoot.textContent = "this month · " + (total*12 >= 1e12 ? fmtUSD(total*12) + "/yr run-rate" : "");
+    }
+
+    draw();
+  }
+
+  // ---------- Controls ----------
+  function scheduleNext(){
+    clearTimeout(timerId);
+    if (!running) return;
+    timerId = setTimeout(() => { tick(); scheduleNext(); }, BASE_INTERVAL / speed);
+  }
+
+  el.playBtn.addEventListener("click", () => {
+    running = !running;
+    el.playBtn.textContent = running ? "⏸ Pause" : "▶ Resume";
+    el.statusText.textContent = running ? "RUNNING" : "PAUSED";
+    el.statusDot.classList.toggle("live", running);
+    el.statusDot.classList.toggle("paused", !running);
+    if (running) scheduleNext();
+    else clearTimeout(timerId);
+  });
+
+  el.resetBtn.addEventListener("click", () => {
+    el.ledger.innerHTML = "";
+    state = freshState();
+    log(0, "Simulation reset — 6,000,000,000 users, USD 83.33 MRP, 18% supply-chain commission, plus an assumed 18% commodity/derivative commission (see note below).");
+    render();
+    if (!running){
+      running = true;
+      el.playBtn.textContent = "⏸ Pause";
+      el.statusText.textContent = "RUNNING";
+      el.statusDot.classList.add("live");
+      el.statusDot.classList.remove("paused");
+    }
+    scheduleNext();
+  });
+
+  el.speedGroup.addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-speed]");
+    if (!btn) return;
+    speed = parseFloat(btn.dataset.speed);
+    [...el.speedGroup.children].forEach(b => b.classList.toggle("active", b === btn));
+    if (running) scheduleNext();
+  });
+
+  // ---------- Init ----------
+  function init(){
+    sizeCanvas();
+    state = freshState();
+    log(0, "Simulation started — 6,000,000,000 users, USD 83.33 MRP, 18% supply-chain commission, plus an assumed 18% commodity/derivative commission (see note below).");
+    render();
+    scheduleNext();
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>
